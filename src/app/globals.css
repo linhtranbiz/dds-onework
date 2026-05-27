@@ -1,0 +1,73 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --color-bg: #F4F6FB;
+  --color-ink: #111827;
+}
+
+html, body {
+  background: var(--color-bg);
+  color: var(--color-ink);
+  font-feature-settings: 'cv02', 'cv03', 'cv04', 'cv11', 'ss01';
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+/* Selection */
+::selection { background: rgba(245,158,11,0.25); color: #0B1F33; }
+
+@layer components {
+  .container-app { @apply mx-auto w-full max-w-7xl px-4 sm:px-6 lg:px-8; }
+
+  /* Card system — refined depth, subtle border, hover lift */
+  .card {
+    @apply rounded-2xl bg-surface-card border border-navy-100 shadow-card p-5 transition-all;
+  }
+  .card-hover { @apply hover:shadow-elevated hover:-translate-y-0.5 hover:border-navy-200; }
+  .card-tight { @apply p-4; }
+
+  /* Section primitives */
+  .section-title { @apply text-lg md:text-xl font-semibold tracking-tight text-navy; }
+  .eyebrow { @apply text-[11px] font-semibold uppercase tracking-[0.18em] text-ink-muted; }
+  .eyebrow-accent {
+    @apply inline-flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.18em] text-navy;
+  }
+  .eyebrow-accent::before {
+    content: '';
+    display: inline-block;
+    width: 22px;
+    height: 2px;
+    background: #DC2626;
+  }
+  .muted { @apply text-ink-muted text-sm; }
+
+  /* Focus ring */
+  .focusable { @apply focus:outline-none focus-visible:ring-2 focus-visible:ring-energy/70 focus-visible:ring-offset-2 focus-visible:ring-offset-surface; }
+
+  /* Pill */
+  .pill { @apply inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-medium; }
+
+  /* Dot status indicator */
+  .dot { @apply inline-block h-1.5 w-1.5 rounded-full; }
+
+  /* DDS brand bar — thin accent strip with the three brand colors */
+  .brand-bar {
+    background: linear-gradient(90deg, #1E3A8A 0%, #1E3A8A 33.33%, #16A34A 33.33%, #16A34A 66.66%, #DC2626 66.66%, #DC2626 100%);
+    height: 3px;
+    width: 100%;
+  }
+
+  /* Subtle dotted background for hero */
+  .bg-dot-grid {
+    background-image: radial-gradient(rgba(255,255,255,0.10) 1px, transparent 1px);
+    background-size: 20px 20px;
+  }
+}
+
+/* Scrollbar polish (WebKit) */
+::-webkit-scrollbar { width: 10px; height: 10px; }
+::-webkit-scrollbar-thumb { background: #D6DEEA; border-radius: 9999px; border: 2px solid transparent; background-clip: padding-box; }
+::-webkit-scrollbar-thumb:hover { background: #A8B6CB; background-clip: padding-box; border: 2px solid transparent; }
+::-webkit-scrollbar-track { background: transparent; }

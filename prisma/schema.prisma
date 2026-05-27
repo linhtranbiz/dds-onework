@@ -1,0 +1,351 @@
+// DDS OneWork ERP Front System — Prisma schema
+// SQLite for dev; switch provider to "postgresql" for production.
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+// ─── Enums (SQLite stores as TEXT; defined as constants in code) ──────────────
+// We use String columns + Zod/TS unions instead of native enums for SQLite portability.
+// See src/lib/constants.ts for the canonical lists.
+
+// ─── Core identity ────────────────────────────────────────────────────────────
+model User {
+  id            String   @id @default(cuid())
+  email         String   @unique
+  employeeId    String?  @unique
+  passwordHash  String
+  fullName      String
+  phone         String?
+  status        String   @default("ACTIVE") // ACTIVE | DISABLED | PENDING | LOCKED
+  role          String   @default("EMPLOYEE") // see UserRole in constants
+  departmentId  String?
+  position      String?
+  reportsToId   String?                 // manager user ID for org chart
+  preferredLang String   @default("vi") // vi | en
+  lastLoginAt   DateTime?
+  failedLogins  Int      @default(0)
+  lockedUntil   DateTime?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  department      Department?       @relation(fields: [departmentId], references: [id])
+  reportsTo       User?             @relation("DirectReports", fields: [reportsToId], references: [id])
+  directReports   User[]            @relation("DirectReports")
+  profile         EmployeeProfile?
+  permissions     UserPermission[]
+  odooModules     UserOdooModule[]
+  helpdeskTickets HelpdeskTicket[]  @relation("ticketRequester")
+  assignedTickets HelpdeskTicket[]  @relation("ticketAssignee")
+  accessRequests  AccessRequest[]   @relation("requestRequester")
+  reviewedAccess  AccessRequest[]   @relation("requestReviewer")
+  announcements   Announcement[]    @relation("announcementAuthor")
+  auditLogs       AuditLog[]
+  loginAttempts   LoginAttempt[]
+  notifications   Notification[]
+  sessions        Session[]
+
+  @@index([departmentId])
+  @@index([reportsToId])
+  @@index([role])
+  @@index([status])
+}
+
+model EmployeeProfile {
+  id          String   @id @default(cuid())
+  userId      String   @unique
+  hireDate    DateTime?
+  manager     String?
+  workLocation String?
+  emergencyContact String?
+  avatarUrl   String?
+  bio         String?
+  updatedAt   DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model Session {
+  id        String   @id @default(cuid())
+  userId    String
+  token     String   @unique
+  ip        String?
+  userAgent String?
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([expiresAt])
+}
+
+// ─── Departments ──────────────────────────────────────────────────────────────
+model Department {
+  id          String  @id @default(cuid())
+  code        String  @unique // FINANCE, IMPORT_TRADING, SALES, WAREHOUSE_LOGISTICS, HR_ADMIN, IT, MANAGEMENT, BOARD
+  nameVi      String
+  nameEn      String
+  type        String  @default("OPERATIONAL") // OPERATIONAL | SUPPORT | EXECUTIVE
+  descriptionVi String?
+  descriptionEn String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  users         User[]
+  odooModules   OdooModule[] @relation("DepartmentOdooModules")
+}
+
+// ─── Roles & Permissions ──────────────────────────────────────────────────────
+model Role {
+  id        String   @id @default(cuid())
+  code      String   @unique // PUBLIC, EMPLOYEE, DEPT_STAFF, MANAGER, DIRECTOR, IT_ADMIN, SUPER_ADMIN
+  nameVi    String
+  nameEn    String
+  level     Int      @default(0) // higher = more privileged
+  descriptionVi String?
+  descriptionEn String?
+  createdAt DateTime @default(now())
+
+  permissions RolePermission[]
+}
+
+model Permission {
+  id        String   @id @default(cuid())
+  code      String   @unique // e.g. user.read, user.write, announcement.publish
+  nameVi    String
+  nameEn    String
+  group     String?
+  createdAt DateTime @default(now())
+
+  roles RolePermission[]
+  users UserPermission[]
+}
+
+model RolePermission {
+  id           String @id @default(cuid())
+  roleId       String
+  permissionId String
+
+  role       Role       @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  permission Permission @relation(fields: [permissionId], references: [id], onDelete: Cascade)
+
+  @@unique([roleId, permissionId])
+}
+
+model UserPermission {
+  id           String @id @default(cuid())
+  userId       String
+  permissionId String
+
+  user       User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  permission Permission @relation(fields: [permissionId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, permissionId])
+}
+
+// ─── Odoo modules ─────────────────────────────────────────────────────────────
+model OdooModule {
+  id            String  @id @default(cuid())
+  code          String  @unique // accounting, sales, purchase, etc.
+  nameVi        String
+  nameEn        String
+  descriptionVi String?
+  descriptionEn String?
+  iconKey       String? // icon identifier
+  odooUrl       String  // deep link into Odoo
+  requiredRole  String  @default("EMPLOYEE")
+  active        Boolean @default(true)
+  sortOrder     Int     @default(0)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  departments Department[]      @relation("DepartmentOdooModules")
+  users       UserOdooModule[]
+}
+
+model UserOdooModule {
+  id           String @id @default(cuid())
+  userId       String
+  odooModuleId String
+  grantedAt    DateTime @default(now())
+
+  user   User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  module OdooModule @relation(fields: [odooModuleId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, odooModuleId])
+}
+
+// ─── Announcements ────────────────────────────────────────────────────────────
+model Announcement {
+  id           String   @id @default(cuid())
+  titleVi      String
+  titleEn      String
+  summaryVi    String?
+  summaryEn    String?
+  contentVi    String
+  contentEn    String
+  category     String   @default("GENERAL") // GENERAL | HR | FINANCE | IT | SAFETY | EXECUTIVE
+  audience     String   @default("ALL")     // ALL | DEPT:<code> | ROLE:<code>
+  language     String   @default("BOTH")    // vi | en | BOTH
+  pinned       Boolean  @default(false)
+  publishedAt  DateTime?
+  expiresAt    DateTime?
+  authorId     String?
+  attachmentUrl String?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  author User? @relation("announcementAuthor", fields: [authorId], references: [id])
+
+  @@index([publishedAt])
+  @@index([category])
+}
+
+// ─── Helpdesk ─────────────────────────────────────────────────────────────────
+model HelpdeskTicket {
+  id            String   @id @default(cuid())
+  ticketNumber  String   @unique
+  requesterId   String?
+  requesterName String
+  requesterEmail String
+  requesterPhone String?
+  department    String?
+  category      String   // LOGIN | ODOO_ACCESS | PASSWORD | PERMISSION | SYSTEM_ERROR | DEVICE | EMAIL | OTHER
+  priority      String   @default("MEDIUM") // LOW | MEDIUM | HIGH | URGENT
+  status        String   @default("OPEN")   // OPEN | IN_PROGRESS | WAITING | RESOLVED | CLOSED
+  subject       String
+  description   String
+  attachmentUrl String?
+  assigneeId    String?
+  internalNote  String?
+  resolvedAt    DateTime?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  requester User? @relation("ticketRequester", fields: [requesterId], references: [id])
+  assignee  User? @relation("ticketAssignee",  fields: [assigneeId], references: [id])
+
+  @@index([status])
+  @@index([priority])
+  @@index([createdAt])
+}
+
+// ─── Access requests ──────────────────────────────────────────────────────────
+model AccessRequest {
+  id              String   @id @default(cuid())
+  requestNumber   String   @unique
+  requesterId     String?
+  fullName        String
+  employeeId      String?
+  department      String
+  position        String
+  companyEmail    String
+  phone           String?
+  requestedSystem String   // ERP_FRONT | ODOO | BOTH
+  requestedModules String? // JSON array string of module codes
+  reason          String
+  directManager   String?
+  requestedStart  DateTime?
+  status          String   @default("PENDING") // PENDING | APPROVED | REJECTED | INFO_REQUIRED
+  reviewerId      String?
+  reviewerNote    String?
+  reviewedAt      DateTime?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  requester User? @relation("requestRequester", fields: [requesterId], references: [id])
+  reviewer  User? @relation("requestReviewer",  fields: [reviewerId], references: [id])
+
+  @@index([status])
+}
+
+// ─── Documents (placeholder) ──────────────────────────────────────────────────
+model Document {
+  id          String   @id @default(cuid())
+  titleVi     String
+  titleEn     String
+  category    String
+  audience    String   @default("ALL")
+  url         String?
+  description String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
+
+// ─── Training (placeholder) ───────────────────────────────────────────────────
+model TrainingItem {
+  id          String   @id @default(cuid())
+  titleVi     String
+  titleEn     String
+  category    String
+  durationMin Int?
+  url         String?
+  mandatory   Boolean  @default(false)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
+
+// ─── Audit ────────────────────────────────────────────────────────────────────
+model AuditLog {
+  id        String   @id @default(cuid())
+  userId    String?
+  action    String   // e.g. user.login, user.create, ticket.assign
+  entity    String?  // table / resource
+  entityId  String?
+  ip        String?
+  userAgent String?
+  meta      String?  // JSON string
+  createdAt DateTime @default(now())
+
+  user User? @relation(fields: [userId], references: [id])
+
+  @@index([userId])
+  @@index([action])
+  @@index([createdAt])
+}
+
+model LoginAttempt {
+  id        String   @id @default(cuid())
+  userId    String?
+  email     String
+  ip        String?
+  userAgent String?
+  success   Boolean
+  reason    String?
+  createdAt DateTime @default(now())
+
+  user User? @relation(fields: [userId], references: [id])
+
+  @@index([email])
+  @@index([createdAt])
+}
+
+model Notification {
+  id        String   @id @default(cuid())
+  userId    String
+  titleVi   String
+  titleEn   String
+  bodyVi    String?
+  bodyEn    String?
+  link      String?
+  read      Boolean  @default(false)
+  category  String   @default("INFO")
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, read])
+}
+
+model SystemSetting {
+  id        String   @id @default(cuid())
+  key       String   @unique
+  value     String
+  group     String?
+  updatedAt DateTime @updatedAt
+}
