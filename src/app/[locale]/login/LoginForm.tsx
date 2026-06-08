@@ -42,7 +42,7 @@ export function LoginForm() {
   return (
     <form onSubmit={onSubmit} className="space-y-4">
       <FormField label={t('emailLabel')} htmlFor="email" required>
-        <Input id="email" name="email" type="email" autoComplete="username"
+        <Input id="email" name="email" type="text" autoComplete="username"
           value={email} onChange={(e) => setEmail(e.target.value)} required autoFocus />
       </FormField>
       <FormField label={t('passwordLabel')} htmlFor="password" required>

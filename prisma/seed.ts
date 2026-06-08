@@ -147,6 +147,7 @@ async function main() {
   const hrDept = await prisma.department.findUnique({ where: { code: 'HR_ADMIN' } });
 
   const users = [
+    { email: 'superadmin@ddsgroup.cloud', fullName: 'Super Admin',  role: 'SUPER_ADMIN', employeeId: 'superadmin', departmentId: itDept?.id,    position: 'Super Admin' },
     { email: 'admin@ddspetro.com',     fullName: 'DDS Super Admin',  role: 'SUPER_ADMIN', employeeId: 'DDS0001', departmentId: itDept?.id,    position: 'Super Admin' },
     { email: 'it.admin@ddspetro.com',  fullName: 'IT Admin',         role: 'IT_ADMIN',    employeeId: 'DDS0002', departmentId: itDept?.id,    position: 'IT Manager' },
     { email: 'director@ddspetro.com',  fullName: 'Nguyen Van Director', role: 'DIRECTOR', employeeId: 'DDS0003', departmentId: mgmtDept?.id,  position: 'Executive Director' },
@@ -156,10 +157,13 @@ async function main() {
   ];
 
   for (const u of users) {
+    const userPasswordHash = u.email === 'superadmin@ddsgroup.cloud'
+      ? await bcrypt.hash('Admin2027!', 10)
+      : password;
     await prisma.user.upsert({
       where: { email: u.email },
       update: { fullName: u.fullName, role: u.role, departmentId: u.departmentId, position: u.position, employeeId: u.employeeId },
-      create: { ...u, passwordHash: password, status: 'ACTIVE', preferredLang: 'vi' },
+      create: { ...u, passwordHash: userPasswordHash, status: 'ACTIVE', preferredLang: 'vi' },
     });
   }
 
